@@ -46,15 +46,15 @@ just run
 
 This builds, locally signs, and opens `myMovie.app`. You can open it again from Finder. Use `just build` to compile without launching. After changing the code, let any export finish, quit the old app, then run `just run` again.
 
-**Seeing a missing folder message?** On first launch, myMovie looks for MOV files in `~/Desktop/July 25 2025 -July 25 2026 Videos`. That folder is optional for editing. Click **Add clips** (⌘I) to choose your own footage, or **Open project** (⌘O) to load a saved edit. Allow macOS file access when prompted.
+**First launch** opens an empty timeline. Choose **Add clips** (⌘I) for videos from any folder or **Open project** (⌘O) for a saved edit. The app only loads footage you select or reference in a project. On later launches it restores your last working timeline.
 
 ## Make a movie
 
-1. **Add and arrange clips.** Select a row to insert new clips after it, or leave the selection empty to append them. Drag rows or use the arrows to reorder. Sorting by date keeps title cards in place. Clips without a recording date use the file creation date when available.
+1. **Add and arrange clips.** Each batch starts in recording-date order, oldest first. Select a row to insert new clips after it, or leave the selection empty to append them. Drag rows or use the arrows to reorder. Sorting by date keeps title cards in place. Clips without a recording date use the file creation date when available.
 2. **Add a title.** Choose **Add title** to place a card at either end or beside the selected row. Double-click an existing card to edit it. Choose a preset, then switch between **Title** and **Subtitle** to set fonts, colors, sizes, and effects independently. The font browser matches all selected tags.
 3. **Preview the timing.** Cards last 0.5–120 seconds. Optional fades from and to black each take 0.1–10 seconds and count toward the total. Leave at least 0.1 seconds fully visible.
 4. **Save your project** with ⌘S. Use ⇧⌘S for a separate copy. The app also restores the last working timeline as an untitled copy. Save explicitly to update a named project.
-5. **Export your movie.** Choose 30 or 60 fps, click **Export movie**, and pick a new MOV filename outside the default input folder. Finder reveals the finished file after playback, duration, and track checks. Quitting during export offers to keep going or cancel and remove the partial movie.
+5. **Export your movie.** Choose 30 or 60 fps, click **Export movie**, and choose a new MOV filename. The save dialog suggests your Movies folder and uses the project name when available. Finder reveals the finished file after playback, duration, and track checks. Quitting during export offers to keep going or cancel and remove the partial movie.
 
 ### Which file should I share?
 
@@ -90,8 +90,8 @@ myMovie is a native Swift app. SwiftUI handles the timeline and editor, AppKit d
 | File | Responsibility |
 | --- | --- |
 | [Editor.swift](Editor.swift) | App entry point, timeline, card editor, project dialogs, progress, and quit handling |
-| [Project.swift](Project.swift) | Clip metadata, JSON persistence and validation, duration and file size calculations |
-| [Movie.swift](Movie.swift) | Timeline items, initial folder scan, card video generation, track layout, export checks, and cleanup |
+| [Project.swift](Project.swift) | Clip metadata, workspace restoration, JSON persistence and validation, duration and file size calculations |
+| [Movie.swift](Movie.swift) | Timeline items, card video generation, track layout, export checks, and cleanup |
 | [Style.swift](Style.swift) | Shared title and subtitle rendering for preview and export |
 | [Fonts.swift](Fonts.swift) | Installed font discovery, classification, search, and filtering |
 | [justfile](justfile) and [Info.plist](Info.plist) | Build recipes, app bundle metadata, and file access description |
