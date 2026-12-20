@@ -4,7 +4,7 @@ enum Effect: String, Codable, CaseIterable {
     case plain = "Plain", outline = "Outline", neon = "Neon", retro = "3D", shadow = "Shadow"
 }
 
-struct Style: Codable {
+struct Style: Codable, Equatable {
     var font = "System"
     var points = 96.0
     var ink = 0xffffff

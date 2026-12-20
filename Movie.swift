@@ -4,7 +4,7 @@ import AVFoundation
 let folder = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent("Desktop/July 25 2025 -July 25 2026 Videos")
 
-struct Item: Identifiable, Codable {
+struct Item: Identifiable, Codable, Equatable {
     var id = UUID()
     var title: String
     var seconds: Double
@@ -22,13 +22,7 @@ struct Problem: LocalizedError {
 
 func clips() throws -> [Item] {
     let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-    let items = try files.filter { $0.pathExtension.lowercased() == "mov" }.map { url in
-        let asset = AVURLAsset(url: url)
-        guard let date = asset.creationDate?.dateValue, asset.duration.seconds > 0 else {
-            throw Problem("Missing recording date or duration in \(url.lastPathComponent)")
-        }
-        return Item(title: url.lastPathComponent, seconds: asset.duration.seconds, url: url, date: date)
-    }
+    let items = try files.filter { $0.pathExtension.lowercased() == "mov" }.map(importClip)
     guard !items.isEmpty else { throw Problem("No MOV files in \(folder.path)") }
     return items.sorted { ($0.date!, $0.title) < ($1.date!, $1.title) }
 }
@@ -79,31 +73,41 @@ func prepare(_ items: [Item], fps: Int32, output: URL, temp: URL) async throws -
     let movie = AVMutableComposition()
     let video = movie.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)!
     let audio = movie.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)!
+    var instructions = [AVMutableVideoCompositionInstruction]()
     var cursor = CMTime.zero
     for item in items {
         let url = item.url ?? temp.appendingPathComponent("\(item.id).mov")
         if item.url == nil { try await card(item, at: url) }
         let asset = AVURLAsset(url: url)
-        guard let track = asset.tracks(withMediaType: .video).first, track.naturalSize == size else {
-            throw Problem("Expected 1080p video in \(item.title)")
+        guard let track = asset.tracks(withMediaType: .video).first, track.naturalSize.width > 0, track.naturalSize.height > 0 else {
+            throw Problem("Missing or unreadable video in \(item.title)")
         }
         let range = CMTimeRange(start: .zero, duration: min(track.timeRange.end,
             CMTime(seconds: item.seconds, preferredTimescale: 60000)))
         try video.insertTimeRange(range, of: track, at: cursor)
-        if item.url != nil {
-            guard let sound = asset.tracks(withMediaType: .audio).first else { throw Problem("Missing audio in \(item.title)") }
+        let bounds = CGRect(origin: .zero, size: track.naturalSize).applying(track.preferredTransform)
+        let scale = min(size.width / bounds.width, size.height / bounds.height)
+        let transform = track.preferredTransform
+            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+            .concatenating(CGAffineTransform(translationX: size.width/2 - bounds.midX * scale,
+                                             y: size.height/2 - bounds.midY * scale))
+        let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: video)
+        layer.setTransform(transform, at: cursor)
+        let instruction = AVMutableVideoCompositionInstruction()
+        instruction.timeRange = CMTimeRange(start: cursor, duration: range.duration)
+        instruction.layerInstructions = [layer]
+        instructions.append(instruction)
+        if let sound = asset.tracks(withMediaType: .audio).first {
             let part = range.intersection(sound.timeRange)
-            try audio.insertTimeRange(part, of: sound, at: cursor + part.start)
+            if part.duration > .zero { try audio.insertTimeRange(part, of: sound, at: cursor + part.start) }
         }
         cursor = cursor + range.duration
     }
     let settings = AVMutableVideoComposition()
     settings.renderSize = size
     settings.frameDuration = CMTime(value: 1, timescale: fps)
-    let instruction = AVMutableVideoCompositionInstruction()
-    instruction.timeRange = CMTimeRange(start: .zero, duration: cursor)
-    instruction.layerInstructions = [AVMutableVideoCompositionLayerInstruction(assetTrack: video)]
-    settings.instructions = [instruction]
+    settings.instructions = instructions
+    if audio.segments.isEmpty { movie.removeTrack(audio) }
     guard let session = AVAssetExportSession(asset: movie, presetName: AVAssetExportPreset1920x1080)
     else { throw Problem("1080p export unavailable") }
     session.videoComposition = settings
