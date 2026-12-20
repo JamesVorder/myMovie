@@ -20,3 +20,9 @@ In Add title or Edit title, start with Classic, Postcard, Disco, Neon or Pop.
 Presets replace styling while keeping the words and duration. Choose a font and size,
 then pick text, effect and background colors. Gradient adds a second background color.
 Long titles automatically shrink to fit. Save applies the preview to this card only.
+
+Add an optional subtitle beneath the title. It uses the text color and a smaller
+system font. Open the font selector to browse names in their own typefaces.
+Search by name and select any combination of tags. A font must match every
+selected tag. Clear resets both search and filters. Tags use macOS font traits
+and family-name hints, with Other for unclassified faces.

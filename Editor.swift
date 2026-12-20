@@ -166,7 +166,6 @@ struct CardForm: View {
     @State var item: Item
     @State private var style: Style
     let save: (Item) -> Void
-    static let fonts = NSFontManager.shared.availableFonts.sorted()
 
     init(item: Item, save: @escaping (Item) -> Void) {
         _item = State(initialValue: item)
@@ -222,10 +221,7 @@ struct CardForm: View {
                         }
                     }
                     HStack {
-                        Picker("Font", selection: $style.font) {
-                            Text("System").tag("System")
-                            ForEach(Self.fonts, id: \.self) { name in Text(name).tag(name) }
-                        }.frame(width: 280)
+                        FontBrowser(font: $style.font).frame(width: 260)
                         Slider(value: $style.points, in: 32...280, step: 2) { Text("Size") }
                         Text("\(Int(style.points))").monospacedDigit()
                     }

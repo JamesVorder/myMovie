@@ -1,6 +1,11 @@
 import AVFoundation
 @main struct Test {
     static func main() async throws {
+        print(Face.all.count, Face.filters)
+        precondition(Face.all.allSatisfy { !$0.tags.isEmpty })
+        precondition(Face("Georgia-Italic").matches("geo", tags: ["Serif", "Italic"]))
+        precondition(!Face("Helvetica").matches("", tags: ["Sans serif", "Italic"]))
+        precondition(Face("SnellRoundhand").tags.contains("Script"))
         let legacy = try JSONDecoder().decode(Item.self, from: Data("""
         {"id":"00000000-0000-0000-0000-000000000000","title":"Old","seconds":4}
         """.utf8))
