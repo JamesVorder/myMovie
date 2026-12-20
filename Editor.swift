@@ -56,7 +56,7 @@ struct Editor: View {
     @State private var fps: Int32 = 30
     @State private var message = "Reading recording dates…"
     @State private var busy = false
-    @State private var progress = 0.0
+    @State private var progress: Double?
     @State private var projectURL: URL?
     @State private var saved: Project?
     @State private var ready = false
@@ -139,13 +139,25 @@ struct Editor: View {
                 }
             }.disabled(busy)
             Divider()
-            HStack {
-                Text(message).textSelection(.enabled)
-                Spacer()
-                if busy {
-                    ProgressView(value: progress).frame(width: 140)
-                    Button("Cancel") { delegate.cancelExport() }
-                } else {
+            if busy {
+                VStack(spacing: 10) {
+                    HStack {
+                        Text(message).font(.headline)
+                        Spacer()
+                        if let progress {
+                            Text(progress, format: .percent.precision(.fractionLength(1)))
+                                .font(.title3.bold()).monospacedDigit()
+                        }
+                        Button("Cancel export") { delegate.cancelExport() }
+                    }
+                    ProgressView(value: progress, total: 1)
+                        .progressViewStyle(.linear).controlSize(.large)
+                        .accessibilityLabel(message)
+                }.padding(12).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+            } else {
+                HStack {
+                    Text(message).textSelection(.enabled)
+                    Spacer()
                     Picker("1080p", selection: $fps) {
                         Text("30 fps").tag(Int32(30))
                         Text("60 fps").tag(Int32(60))
@@ -295,7 +307,7 @@ struct Editor: View {
         }
         busy = true
         message = "Preparing movie…"
-        progress = 0
+        progress = nil
         delegate.exportTask = Task { @MainActor in
             let fm = FileManager.default
             let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -310,11 +322,11 @@ struct Editor: View {
                 let session = try await prepare(items, fps: fps, output: staged, temp: dir)
                 try Task.checkCancellation()
                 delegate.session = session
-                message = "Exporting…"
+                message = "Exporting " + url.lastPathComponent
+                progress = 0
                 let monitor = Task { @MainActor in
                     while !Task.isCancelled {
                         progress = Double(session.progress)
-                        message = "Exporting \(Int(progress * 100))%"
                         try? await Task.sleep(nanoseconds: 500_000_000)
                     }
                 }
@@ -322,6 +334,10 @@ struct Editor: View {
                 monitor.cancel()
                 try Task.checkCancellation()
                 if session.status == .completed {
+                    message = "Checking movie playback…"
+                    progress = nil
+                    await Task.yield()
+                    try Task.checkCancellation()
                     try publishMovie(staged, to: url, expected: session.asset.duration,
                                      needsAudio: !session.asset.tracks(withMediaType: .audio).isEmpty)
                     message = "Saved \(url.lastPathComponent)"
