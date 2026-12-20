@@ -30,7 +30,11 @@ import AVFoundation
         defer { try? FileManager.default.removeItem(at: dir) }
         let out = dir.appendingPathComponent("test.mov")
         let full = try await prepare(all, fps: 30, output: out, temp: dir)
-        print(all.count, full.asset.duration.seconds)
+        let timeline = Project(items: all, fps: 30)
+        precondition(abs(timeline.duration - full.asset.duration.seconds) < 0.05)
+        print(all.count, Project.clock(timeline.duration), timeline.estimatedBytes)
+        precondition(Project.clock(3599.99) == "01:00:00.0")
+        precondition(Project(items: [], fps: 60).estimatedBytes == 0)
         var first = all.first!, last = all.last!
         first.seconds = 1
         last.seconds = 1
@@ -46,6 +50,9 @@ import AVFoundation
         precondition(timing.validTiming)
         let file = dir.appendingPathComponent("demo.mymovie.json")
         let original = Project(items: [last, cardItem, first], fps: 30)
+        precondition(original.titleDuration == 2.4 && Project.clock(original.duration) == "00:00:04.4")
+        precondition(original.estimatedBytes == 5_940_000)
+        precondition(Project(items: original.items, fps: 60).estimatedBytes == 8_910_000)
         try original.save(to: file)
         let data = try Data(contentsOf: file)
         let reopened = try Project.read(data)

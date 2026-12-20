@@ -35,10 +35,9 @@ struct Editor: View {
                 Spacer()
                 Button("Add clips…") { chooseClips() }.keyboardShortcut("i")
             }.disabled(!ready || busy)
+            MovieSummary(project: project, missing: missing.count)
             HStack {
                 Text("Timeline").font(.title.bold())
-                Text("\(items.count) items · \(Int(items.reduce(0) { $0 + $1.seconds }) / 60) min")
-                    .foregroundStyle(.secondary)
                 Spacer()
                 Menu("Sort clips") {
                     Button("Oldest first") { sort(false) }
@@ -277,6 +276,9 @@ struct Editor: View {
                 monitor.cancel()
                 if session.status == .completed {
                     message = "Saved \(url.lastPathComponent)"
+                    if let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                        message += " · " + ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+                    }
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 } else if session.status == .cancelled { message = "Cancelled" }
                 else { throw session.error ?? Problem("Export failed") }
@@ -464,5 +466,37 @@ struct CardForm: View {
                 }.buttonStyle(.borderedProminent).disabled(empty || image == nil || !item.validTiming)
             }
         }.frame(width: 590, height: min(680, (NSScreen.main?.visibleFrame.height ?? 800) - 130)).padding(20)
+    }
+}
+
+struct MovieSummary: View {
+    let project: Project
+    let missing: Int
+
+    func stat(_ name: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(name).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.headline).monospacedDigit()
+        }
+    }
+
+    var body: some View {
+        let titles = project.items.filter { $0.url == nil }.count
+        let estimate = ByteCountFormatter.string(fromByteCount: project.estimatedBytes, countStyle: .file)
+        HStack {
+            stat("Total runtime", Project.clock(project.duration))
+            Spacer()
+            stat("Clips · \(project.items.count - titles)", Project.clock(project.duration - project.titleDuration))
+            Spacer()
+            stat("Title cards · \(titles)", Project.clock(project.titleDuration))
+            Spacer()
+            stat("MOV · 1080p", "\(project.fps) fps")
+            Spacer()
+            stat("Estimated size", "≈ \(estimate)")
+                .help("Based on sample exports. Motion, detail and static titles affect the final size.")
+            if missing > 0 {
+                Text("\(missing) missing").foregroundStyle(.red).help("Totals include missing clips.")
+            }
+        }.padding(12).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
     }
 }

@@ -51,3 +51,8 @@ Set total card duration from 0.5 to 120 seconds in tenths of a second.
 Fade in from black and fade out to black are independent (0.1–10 seconds each).
 Both count toward the total. Leave at least 0.1 seconds fully visible.
 Preview timing plays the card alone. Adjacent clips and audio remain unchanged.
+
+The movie summary includes missing clips and counts fades within card duration.
+File size uses 10.8 Mbps at 30 fps or 16.2 Mbps at 60 fps, measured from five
+seconds each of the first, middle and last camera clips. Static cards and different
+footage can change compression. The completed export shows its actual size.
