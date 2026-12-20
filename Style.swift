@@ -14,6 +14,10 @@ struct Style: Codable {
     var end = 0x252047
     var effect = Effect.plain
 
+    var defaultSubtitle: Style {
+        Style(points: max(24, min(84, points * 0.48)), ink: ink)
+    }
+
     static let presets: [(String, Style)] = [
         ("Classic", Style()),
         ("Postcard", Style(font: "Georgia-BoldItalic", points: 148, ink: 0xfff4cf,
@@ -50,27 +54,14 @@ func renderCard(_ item: Item) throws -> CGImage {
     paragraph.alignment = .center
     let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
     let subtitle = (item.subtitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines) as NSString
-    for p in stride(from: s.points, through: 24, by: -2) {
-        let font = NSFont(name: s.font, size: p) ?? NSFont.systemFont(ofSize: p, weight: .semibold)
-        var attributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraph,
-            .foregroundColor: rgb(s.ink)]
-        let text = item.title as NSString
-        let bounds = text.boundingRect(with: CGSize(width: 1600, height: 10000), options: options, attributes: attributes)
-        let subAttributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: max(24, min(84, p * 0.48)), weight: .medium),
-            .paragraphStyle: paragraph, .foregroundColor: rgb(s.ink)]
-        let sub = subtitle.boundingRect(with: CGSize(width: 1600, height: 10000),
-                                        options: options, attributes: subAttributes)
-        let gap = subtitle.length == 0 ? 0 : max(24, p * 0.22)
-        let subHeight = subtitle.length == 0 ? 0 : ceil(sub.height)
-        let height = ceil(bounds.height) + gap + subHeight
-        guard height < 840, bounds.width <= 1601, sub.width <= 1601 else { continue }
-        let bottom = 540 - height / 2
-        if subHeight > 0 {
-            subtitle.draw(with: CGRect(x: 160, y: bottom, width: 1600, height: subHeight),
-                          options: options, attributes: subAttributes)
-        }
-        let rect = CGRect(x: 160, y: bottom + subHeight + gap, width: 1600, height: ceil(bounds.height))
+    func attributes(_ style: Style, _ points: Double, weight: NSFont.Weight) -> [NSAttributedString.Key: Any] {
+        let font = NSFont(name: style.font, size: points) ?? NSFont.systemFont(ofSize: points, weight: weight)
+        return [.font: font, .paragraphStyle: paragraph, .foregroundColor: rgb(style.ink)]
+    }
+
+    func paint(_ text: NSString, in rect: CGRect, style s: Style, points p: Double,
+               using base: [NSAttributedString.Key: Any]) {
+        var attributes = base
         switch s.effect {
         case .retro:
             var back = attributes
@@ -92,6 +83,30 @@ func renderCard(_ item: Item) throws -> CGImage {
         for _ in 0..<(s.effect == .neon ? 4 : 1) {
             text.draw(with: rect, options: options, attributes: attributes)
         }
+    }
+
+    let second = item.subtitleStyle ?? s.defaultSubtitle
+    let area = CGSize(width: 1600, height: 10000)
+    let text = item.title as NSString
+    for percent in stride(from: 100, through: 0, by: -2) {
+        let scale = Double(percent) / 100
+        let p = max(24, s.points * scale)
+        let q = max(24, second.points * scale)
+        let main = attributes(s, p, weight: .semibold)
+        let detail = attributes(second, q, weight: .medium)
+        let bounds = text.boundingRect(with: area, options: options, attributes: main)
+        let sub = subtitle.boundingRect(with: area, options: options, attributes: detail)
+        let gap = subtitle.length == 0 ? 0 : max(24, max(p, q) * 0.22)
+        let subHeight = subtitle.length == 0 ? 0 : ceil(sub.height)
+        let height = ceil(bounds.height) + gap + subHeight
+        guard height < 840, bounds.width <= 1601, sub.width <= 1601 else { continue }
+        let bottom = 540 - height / 2
+        if subHeight > 0 {
+            paint(subtitle, in: CGRect(x: 160, y: bottom, width: 1600, height: subHeight),
+                  style: second, points: q, using: detail)
+        }
+        paint(text, in: CGRect(x: 160, y: bottom + subHeight + gap, width: 1600, height: ceil(bounds.height)),
+              style: s, points: p, using: main)
         if let result = c.makeImage() { return result }
     }
     throw Problem("Please shorten the title")

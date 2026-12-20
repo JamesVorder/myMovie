@@ -12,10 +12,12 @@ import AVFoundation
         precondition(legacy.style == nil && legacy.subtitle == nil)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
+        let detail = Style(font: "Georgia-Italic", points: 76, ink: 0xffcc00, accent: 0xee0044, effect: .retro)
         for (name, style) in Style.presets {
-            let original = Item(title: "Summer 2026", seconds: 4, style: style, subtitle: "July in Colorado")
+            let original = Item(title: "Summer 2026", seconds: 4, style: style, subtitle: "July in Colorado", subtitleStyle: detail)
             let data = try encoder.encode(original)
             let restored = try JSONDecoder().decode(Item.self, from: data)
+            precondition(restored.subtitleStyle?.font == "Georgia-Italic" && restored.style?.font == style.font)
             let roundTrip = try encoder.encode(restored)
             precondition(roundTrip == data)
             let image = try renderCard(restored)
@@ -32,7 +34,7 @@ import AVFoundation
         var first = all.first!, last = all.last!
         first.seconds = 1
         last.seconds = 1
-        let job = try await prepare([last, Item(title: "Summer 2026", seconds: 2, style: Style.presets[3].1, subtitle: "July in Colorado"), first],
+        let job = try await prepare([last, Item(title: "Summer 2026", seconds: 2, style: Style.presets[3].1, subtitle: "July in Colorado", subtitleStyle: detail), first],
                                     fps: 30, output: out, temp: dir)
         await job.export()
         guard job.status == .completed else { throw job.error ?? Problem("Export failed") }

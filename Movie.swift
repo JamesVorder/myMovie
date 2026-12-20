@@ -12,6 +12,7 @@ struct Item: Identifiable, Codable {
     var date: Date?
     var style: Style?
     var subtitle: String?
+    var subtitleStyle: Style?
 }
 
 struct Problem: LocalizedError {
