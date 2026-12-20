@@ -164,21 +164,86 @@ struct Editor: View {
 struct CardForm: View {
     @Environment(\.dismiss) var dismiss
     @State var item: Item
+    @State private var style: Style
     let save: (Item) -> Void
+    static let fonts = NSFontManager.shared.availableFonts.sorted()
+
+    init(item: Item, save: @escaping (Item) -> Void) {
+        _item = State(initialValue: item)
+        _style = State(initialValue: item.style ?? Style())
+        self.save = save
+    }
+
+    func color(_ key: WritableKeyPath<Style, Int>) -> Binding<Color> {
+        Binding(get: { Color(nsColor: rgb(style[keyPath: key])) }, set: { value in
+            guard let c = NSColor(value).usingColorSpace(.sRGB) else { return }
+            func byte(_ v: CGFloat) -> Int { Int((255 * min(1, max(0, v))).rounded()) }
+            style[keyPath: key] = byte(c.redComponent) << 16 | byte(c.greenComponent) << 8 | byte(c.blueComponent)
+        })
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Title card").font(.title2.bold())
-            TextField("Enter title", text: $item.title, axis: .vertical)
-                .textFieldStyle(.plain).multilineTextAlignment(.center).font(.title)
-                .foregroundStyle(.white).padding().frame(width: 440, height: 248).background(.black)
+        let empty = item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        var preview = item
+        let _ = preview.style = style
+        let _ = preview.title = empty ? "Your title" : item.title
+        let image = try? renderCard(preview)
+        VStack(spacing: 16) {
             HStack {
-                Stepper("\(Int(item.seconds)) seconds", value: $item.seconds, in: 1...30)
+                Text("Title card").font(.title2.bold())
+                Spacer()
+                Stepper("\(Int(item.seconds)) seconds", value: $item.seconds, in: 1...30).fixedSize()
+            }
+            ScrollView {
+                VStack(spacing: 14) {
+                    if let image {
+                        Image(decorative: image, scale: 1).resizable().frame(width: 560, height: 315)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                    } else { Text("Please shorten the title").frame(height: 315) }
+                    TextField("Enter title", text: $item.title, axis: .vertical)
+                        .lineLimit(1...4).textFieldStyle(.roundedBorder).font(.title3)
+                    HStack {
+                        ForEach(Style.presets.indices, id: \.self) { i in
+                            let preset = Style.presets[i]
+                            Button { style = preset.1 } label: {
+                                Text(preset.0).font(.custom(preset.1.font, size: 15))
+                                    .foregroundStyle(Color(nsColor: rgb(preset.1.ink)))
+                                    .frame(maxWidth: .infinity, minHeight: 38)
+                                    .background(Color(nsColor: rgb(preset.1.background)), in: RoundedRectangle(cornerRadius: 7))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    HStack {
+                        Picker("Font", selection: $style.font) {
+                            Text("System").tag("System")
+                            ForEach(Self.fonts, id: \.self) { name in Text(name).tag(name) }
+                        }.frame(width: 280)
+                        Slider(value: $style.points, in: 32...280, step: 2) { Text("Size") }
+                        Text("\(Int(style.points))").monospacedDigit()
+                    }
+                    Picker("Effect", selection: $style.effect) {
+                        ForEach(Effect.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.segmented)
+                    HStack {
+                        ColorPicker("Text", selection: color(\.ink), supportsOpacity: false)
+                        ColorPicker("Effect", selection: color(\.accent), supportsOpacity: false).disabled(style.effect == .plain)
+                        Spacer()
+                        ColorPicker("Background", selection: color(\.background), supportsOpacity: false)
+                        Toggle("Gradient", isOn: $style.gradient)
+                        ColorPicker("End", selection: color(\.end), supportsOpacity: false).disabled(!style.gradient)
+                    }
+                }.padding(4)
+            }
+            HStack {
+                Text("Long titles shrink to fit.").foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") { save(item) }.buttonStyle(.borderedProminent)
-                    .disabled(item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Save") {
+                    var result = item
+                    result.style = style
+                    save(result)
+                }.buttonStyle(.borderedProminent).disabled(empty || image == nil)
             }
-        }.padding(24)
+        }.frame(width: 590, height: min(680, (NSScreen.main?.visibleFrame.height ?? 800) - 130)).padding(20)
     }
 }
