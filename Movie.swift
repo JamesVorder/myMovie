@@ -1,9 +1,6 @@
 import AppKit
 import AVFoundation
 
-let folder = FileManager.default.homeDirectoryForCurrentUser
-    .appendingPathComponent("Desktop/July 25 2025 -July 25 2026 Videos")
-
 struct Item: Identifiable, Codable, Equatable {
     var id = UUID()
     var title: String
@@ -26,13 +23,6 @@ struct Item: Identifiable, Codable, Equatable {
 struct Problem: LocalizedError {
     let errorDescription: String?
     init(_ message: String) { errorDescription = message }
-}
-
-func clips() throws -> [Item] {
-    let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-    let items = try files.filter { $0.pathExtension.lowercased() == "mov" }.map(importClip)
-    guard !items.isEmpty else { throw Problem("No MOV files in \(folder.path)") }
-    return items.sorted { ($0.date!, $0.title) < ($1.date!, $1.title) }
 }
 
 let size = CGSize(width: 1920, height: 1080)

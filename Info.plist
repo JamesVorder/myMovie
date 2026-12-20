@@ -4,5 +4,4 @@
 <key>CFBundleIdentifier</key><string>local.jamesvorder.myMovie</string>
 <key>CFBundleName</key><string>myMovie</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>NSDesktopFolderUsageDescription</key><string>Read the camera clips in your Desktop video folder.</string>
 </dict></plist>

@@ -6,6 +6,16 @@ struct Project: Codable, Equatable {
     var items: [Item]
     var fps: Int32
 
+    static func restore(from defaults: UserDefaults) throws -> Project {
+        if let data = defaults.data(forKey: "workspace") {
+            return try read(data)
+        }
+        if let data = defaults.data(forKey: "timeline") {
+            return Project(items: try JSONDecoder().decode([Item].self, from: data), fps: 30)
+        }
+        return Project(items: [], fps: 30)
+    }
+
     func save(to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

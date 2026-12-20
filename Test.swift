@@ -10,11 +10,24 @@ import AVFoundation
         {"id":"00000000-0000-0000-0000-000000000000","title":"Old","seconds":4}
         """.utf8))
         precondition(legacy.style == nil && legacy.subtitle == nil)
+        let suite = "myMovie.tests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let fresh = try Project.restore(from: defaults)
+        precondition(fresh == Project(items: [], fps: 30))
         let encoder = JSONEncoder()
+        defaults.set(try encoder.encode([legacy]), forKey: "timeline")
+        let migrated = try Project.restore(from: defaults)
+        precondition(migrated.items == [legacy])
+        let workspace = Project(items: [legacy], fps: 60)
+        defaults.set(try encoder.encode(workspace), forKey: "workspace")
+        let restored = try Project.restore(from: defaults)
+        precondition(restored == workspace)
+        print("Fresh and returning workspaces passed")
         encoder.outputFormatting = .sortedKeys
         let detail = Style(font: "Georgia-Italic", points: 76, ink: 0xffcc00, accent: 0xee0044, effect: .retro)
         for (name, style) in Style.presets {
-            let original = Item(title: "Summer 2026", seconds: 4, style: style, subtitle: "July in Colorado", subtitleStyle: detail)
+            let original = Item(title: "Example title", seconds: 4, style: style, subtitle: "Example subtitle", subtitleStyle: detail)
             let data = try encoder.encode(original)
             let restored = try JSONDecoder().decode(Item.self, from: data)
             precondition(restored.subtitleStyle?.font == "Georgia-Italic" && restored.style?.font == style.font)
@@ -46,8 +59,8 @@ import AVFoundation
         var first = all.first!, last = all.last!
         first.seconds = 1
         last.seconds = 1
-        let cardItem = Item(title: "Summer 2026", seconds: 2.4, style: Style.presets[3].1,
-                            subtitle: "July in Colorado", subtitleStyle: detail, fadeIn: 0.5, fadeOut: 0.7)
+        let cardItem = Item(title: "Example title", seconds: 2.4, style: Style.presets[3].1,
+                            subtitle: "Example subtitle", subtitleStyle: detail, fadeIn: 0.5, fadeOut: 0.7)
         var timing = cardItem
         timing.seconds = 1
         precondition(!timing.validTiming)

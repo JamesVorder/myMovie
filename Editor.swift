@@ -54,7 +54,7 @@ struct Editor: View {
     @State private var draft: Item?
     @State private var position = 0
     @State private var fps: Int32 = 30
-    @State private var message = "Reading recording dates…"
+    @State private var message = "Opening workspace…"
     @State private var busy = false
     @State private var progress: Double?
     @State private var projectURL: URL?
@@ -75,14 +75,16 @@ struct Editor: View {
                 Spacer()
                 Button("Add clips…") { chooseClips() }.keyboardShortcut("i")
             }.disabled(!ready || busy)
-            MovieSummary(project: project, missing: missing.count)
+            if !items.isEmpty {
+                MovieSummary(project: project, missing: missing.count)
+            }
             HStack {
                 Text("Timeline").font(.title.bold())
                 Spacer()
                 Menu("Sort clips") {
                     Button("Oldest first") { sort(false) }
                     Button("Newest first") { sort(true) }
-                }.fixedSize()
+                }.fixedSize().disabled(items.isEmpty)
                 Menu("Add title") {
                     Button("At start") { add(0) }
                     if let i = index {
@@ -110,6 +112,20 @@ struct Editor: View {
                     }.padding(.vertical, 4).tag(item.id)
                 }.onMove { from, to in items.move(fromOffsets: from, toOffset: to) }
             }
+            .overlay {
+                if ready && items.isEmpty {
+                    VStack(spacing: 12) {
+                        Image(systemName: "film.stack").font(.largeTitle).foregroundStyle(.secondary)
+                        Text("Start your movie").font(.title2.bold())
+                        Text("Choose clips to arrange by recording date, or open a saved project.")
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            Button("Add clips…") { chooseClips() }.buttonStyle(.borderedProminent)
+                            Button("Open project…", action: openProject)
+                        }
+                    }
+                }
+            }
             .contextMenu(forSelectionType: UUID.self) { ids in
                 if let id = ids.first, items.contains(where: { $0.id == id && $0.url == nil }) {
                     Button("Edit title card…") { editCard(id) }
@@ -119,7 +135,7 @@ struct Editor: View {
             }
             .disabled(busy)
             HStack {
-                Text("Drag rows to reorder").foregroundStyle(.secondary)
+                if !items.isEmpty { Text("Drag rows to reorder").foregroundStyle(.secondary) }
                 Spacer()
                 if let i = index {
                     Button("↑") { items.swapAt(i, i-1) }.disabled(i == 0)
@@ -169,18 +185,12 @@ struct Editor: View {
         .padding(20).frame(minWidth: 740, minHeight: 520)
         .task {
             guard !ready else { return }
-            let defaults = UserDefaults.standard
             do {
-                if let data = defaults.data(forKey: "workspace") {
-                    let restored = try Project.read(data)
-                    items = restored.items
-                    fps = restored.fps
-                } else if let data = defaults.data(forKey: "timeline") {
-                    items = try JSONDecoder().decode([Item].self, from: data)
-                } else {
-                    items = try await Task.detached { try clips() }.value
-                }
-                message = "Save a project to keep a named copy"
+                let restored = try Project.restore(from: .standard)
+                items = restored.items
+                fps = restored.fps
+                if items.isEmpty { saved = restored }
+                message = items.isEmpty ? "" : "Save a project to keep a named copy"
             } catch { message = error.localizedDescription }
             ready = true
             refreshMissing()
@@ -214,10 +224,9 @@ struct Editor: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.quickTimeMovie, .mpeg4Movie, .movie]
         panel.allowsMultipleSelection = index == nil
-        panel.directoryURL = folder
         guard panel.runModal() == .OK else { return }
         do {
-            let new = try panel.urls.map(importClip)
+            let new = try panel.urls.map(importClip).sorted { ($0.date!, $0.title) < ($1.date!, $1.title) }
             guard let first = new.first else { return }
             if let index { items[index] = first }
             else { items.insert(contentsOf: new, at: self.index.map { $0 + 1 } ?? items.count) }
@@ -298,11 +307,11 @@ struct Editor: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.quickTimeMovie]
         panel.directoryURL = FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask).first
-        panel.nameFieldStringValue = "My Movie.mov"
+        let name = projectURL?.deletingPathExtension().lastPathComponent ?? "My Movie"
+        panel.nameFieldStringValue = (name.hasSuffix(".mymovie") ? String(name.dropLast(8)) : name) + ".mov"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard url.deletingLastPathComponent().resolvingSymlinksInPath().path != folder.resolvingSymlinksInPath().path,
-              !FileManager.default.fileExists(atPath: url.path) else {
-            message = "Choose a new filename outside the source folder."
+        guard !FileManager.default.fileExists(atPath: url.path) else {
+            message = "Choose a new filename to keep the existing file intact."
             return
         }
         busy = true
