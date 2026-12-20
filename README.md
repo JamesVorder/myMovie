@@ -8,7 +8,15 @@ Turn a folder of video clips into a single movie on your Mac. Arrange clips by r
 
 ## Download and run
 
-The current build targets **Apple silicon Macs running macOS 14 or later**. You'll build the app locally using Apple's Swift compiler and [just](https://github.com/casey/just), a command runner. You can do everything from Terminal.
+**[Download myMovie 1.0 for Apple silicon](https://github.com/JamesVorder/myMovie/releases/download/v1.0/myMovie-1.0-arm64.dmg)** · macOS 14 or later
+
+Open the DMG, drag **myMovie** into **Applications**, then eject the disk image and launch myMovie from Applications. No developer tools are required.
+
+This build uses an ad hoc signature and has no Apple notarization. macOS may block the first launch. Review [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445) and only proceed if you trust the download. The [release page](https://github.com/JamesVorder/myMovie/releases/tag/v1.0) includes a SHA-256 checksum.
+
+## Build from source
+
+To build locally, use Apple's Swift compiler and [just](https://github.com/casey/just), a command runner.
 
 ### 1. Install the tools
 
@@ -26,7 +34,7 @@ brew install just
 
 ### 2. Get the source
 
-Sign in to GitHub with an account that has access to this repository. Choose either method.
+Choose either method.
 
 - **Download a ZIP** from [GitHub](https://github.com/JamesVorder/myMovie/archive/refs/heads/main.zip), unzip it, then run `cd ~/Downloads/myMovie-main` if you used the default Downloads folder.
 - **Clone with Git** if you plan to contribute or pull updates.
