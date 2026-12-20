@@ -24,10 +24,18 @@ import AVFoundation
             precondition(image.width == 1920 && image.height == 1080)
             print(name, "passed")
         }
-        let all = try clips()
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: dir) }
+        let fixtures = URL(fileURLWithPath: "test", isDirectory: true)
+        let local = try FileManager.default.contentsOfDirectory(at: fixtures, includingPropertiesForKeys: nil,
+                                                               options: .skipsHiddenFiles)
+            .filter { ["mov", "mp4", "m4v"].contains($0.pathExtension.lowercased()) }
+            .sorted { $0.path < $1.path }
+            .map(importClip)
+        print("Local test clips:", local.count)
+        let sample = try await makeSample(in: dir)
+        let all = [sample] + local + [try importClip(sample.url!)]
         let out = dir.appendingPathComponent("test.mov")
         let full = try await prepare(all, fps: 30, output: out, temp: dir)
         let timeline = Project(items: all, fps: 30)
@@ -93,6 +101,16 @@ import AVFoundation
                 } else { precondition(pixels.max()! < 90) }
             }
         }
+        for clip in local {
+            var excerpt = clip
+            excerpt.seconds = min(1, clip.seconds)
+            let target = dir.appendingPathComponent("\(clip.id).mov")
+            let check = try await prepare([excerpt], fps: 30, output: target, temp: dir)
+            await check.export()
+            guard check.status == .completed, AVURLAsset(url: target).isPlayable else {
+                throw check.error ?? Problem("Cannot export \(clip.title)")
+            }
+        }
         let destination = dir.appendingPathComponent("final.mov")
         let incomplete = dir.appendingPathComponent("broken.mov")
         try Data("incomplete".utf8).write(to: incomplete)
@@ -121,4 +139,34 @@ import AVFoundation
         precondition(FileManager.default.fileExists(atPath: destination.path))
         print("Export and cancellation passed")
     }
+}
+
+/// Make an eight-second video with an audio track so the suite needs no personal media.
+private func makeSample(in dir: URL) async throws -> Item {
+    let video = dir.appendingPathComponent("picture.mov")
+    let audio = dir.appendingPathComponent("silence.caf")
+    let output = dir.appendingPathComponent("fixture.mov")
+    try await card(Item(title: "Test clip", seconds: 8), at: video)
+    let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44100)!
+    buffer.frameLength = buffer.frameCapacity
+    buffer.floatChannelData![0].update(repeating: 0, count: Int(buffer.frameLength))
+    do {
+        let file = try AVAudioFile(forWriting: audio, settings: format.settings)
+        for _ in 0..<8 { try file.write(from: buffer) }
+    }
+    let composition = AVMutableComposition()
+    let range = CMTimeRange(start: .zero, duration: CMTime(value: 8, timescale: 1))
+    for url in [video, audio] {
+        let asset = AVURLAsset(url: url)
+        let track = asset.tracks[0]
+        let destination = composition.addMutableTrack(withMediaType: track.mediaType, preferredTrackID: kCMPersistentTrackID_Invalid)!
+        try destination.insertTimeRange(range, of: track, at: .zero)
+    }
+    let job = AVAssetExportSession(asset: composition, presetName: AVAssetExportPreset1920x1080)!
+    job.outputURL = output
+    job.outputFileType = .mov
+    await job.export()
+    guard job.status == .completed else { throw job.error ?? Problem("Cannot create test clip") }
+    return try importClip(output)
 }

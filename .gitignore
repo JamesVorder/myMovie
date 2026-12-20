@@ -3,3 +3,6 @@
 .DS_Store
 *.mov
 *.MOV
+
+/test/
+*.mymovie.json
