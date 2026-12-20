@@ -44,3 +44,5 @@ and styled title cards. Keep the source files alongside your workflow. Open proj
 (Command-O) restores the file. Select a missing clip and choose Replace to reconnect it.
 The last working timeline also restores as an untitled copy on startup. Named project
 files change only when you explicitly save them.
+
+Double-click a title card or click its pencil button to edit it in place.

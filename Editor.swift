@@ -61,11 +61,24 @@ struct Editor: View {
                         if missing.contains(item.id) { Text("Missing").foregroundStyle(.red) }
                         Text(item.title).lineLimit(1).help(item.url?.path ?? item.title)
                         Spacer()
+                        if item.url == nil {
+                            Button { editCard(item.id) } label: {
+                                Label("Edit", systemImage: "pencil")
+                            }.buttonStyle(.borderless).help("Edit title card")
+                        }
                         if let date = item.date { Text(date.formatted()).foregroundStyle(.secondary) }
                         Text(String(format: "%.1f s", item.seconds)).monospacedDigit().frame(width: 80, alignment: .trailing)
                     }.padding(.vertical, 4).tag(item.id)
                 }.onMove { from, to in items.move(fromOffsets: from, toOffset: to) }
-            }.disabled(busy)
+            }
+            .contextMenu(forSelectionType: UUID.self) { ids in
+                if let id = ids.first, items.contains(where: { $0.id == id && $0.url == nil }) {
+                    Button("Edit title card…") { editCard(id) }
+                }
+            } primaryAction: { ids in
+                if let id = ids.first { editCard(id) }
+            }
+            .disabled(busy)
             HStack {
                 Text("Drag rows to reorder").foregroundStyle(.secondary)
                 Spacer()
@@ -81,7 +94,7 @@ struct Editor: View {
                         Button("Remove clip") { selection = nil; items.remove(at: i) }
                             .help("Remove from this timeline only")
                     } else {
-                        Button("Edit title") { position = i; draft = items[i] }
+                        Button("Edit title") { editCard(items[i].id) }
                         Button("Remove title") { selection = nil; items.remove(at: i) }
                     }
                 }
@@ -209,6 +222,13 @@ struct Editor: View {
             refreshMissing()
             message = missing.isEmpty ? "Project opened" : "Select missing clips to replace or remove them"
         } catch { message = error.localizedDescription }
+    }
+
+    func editCard(_ id: UUID) {
+        guard let i = items.firstIndex(where: { $0.id == id && $0.url == nil }) else { return }
+        selection = id
+        position = i
+        draft = items[i]
     }
 
     func add(_ at: Int) {
