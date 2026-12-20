@@ -318,6 +318,55 @@ struct CardForm: View {
         return try? renderCard(copy)
     }
 
+    @State private var playback: Date?
+
+    private func fade(_ label: String, _ value: Binding<Double?>) -> some View {
+        HStack {
+            Toggle(label, isOn: Binding(get: { value.wrappedValue != nil }, set: { enabled in
+                value.wrappedValue = enabled ? min(0.5, floor(item.seconds * 4) / 10) : nil
+            }))
+            if let seconds = value.wrappedValue {
+                Stepper(String(format: "%.1f s", seconds), value: Binding(
+                    get: { value.wrappedValue ?? 0.5 },
+                    set: { value.wrappedValue = ($0 * 10).rounded() / 10 }),
+                    in: 0.1...10, step: 0.1).monospacedDigit()
+            }
+        }.fixedSize()
+    }
+
+    private func opacity(at date: Date) -> Double {
+        guard let playback else { return 1 }
+        let t = max(0, date.timeIntervalSince(playback))
+        if let start = item.fadeIn, t < start { return t / start }
+        if let end = item.fadeOut { return max(0, min(1, (item.seconds - t) / end)) }
+        return 1
+    }
+
+    private var timing: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Total duration")
+                Slider(value: Binding(get: { item.seconds }, set: { item.seconds = ($0 * 10).rounded() / 10 }),
+                       in: 0.5...120, step: 0.1)
+                Stepper(String(format: "%.1f s", item.seconds), value: Binding(
+                    get: { item.seconds }, set: { item.seconds = ($0 * 10).rounded() / 10 }),
+                    in: 0.5...120, step: 0.1).fixedSize().monospacedDigit()
+            }
+            HStack {
+                fade("Fade in", $item.fadeIn)
+                Spacer()
+                fade("Fade out", $item.fadeOut)
+                Spacer()
+                if item.validTiming {
+                    Text(String(format: "%.1f s fully visible", item.hold)).foregroundStyle(.secondary)
+                } else {
+                    Text("Shorten fades").foregroundStyle(.red)
+                }
+            }
+        }
+        .onChange(of: item) { playback = nil }
+    }
+
     var body: some View {
         let empty = item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let image = preview(empty: empty)
@@ -326,13 +375,26 @@ struct CardForm: View {
             HStack {
                 Text("Title card").font(.title2.bold())
                 Spacer()
-                Stepper("\(Int(item.seconds)) seconds", value: $item.seconds, in: 1...30).fixedSize()
+                Button(playback == nil ? "Preview timing" : "Stop preview") {
+                    playback = playback == nil ? Date() : nil
+                }.disabled(!item.validTiming || image == nil)
             }
             ScrollView {
                 VStack(spacing: 14) {
+                    timing
                     if let image {
-                        Image(decorative: image, scale: 1).resizable().frame(width: 560, height: 315)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: playback == nil)) { tick in
+                            Image(decorative: image, scale: 1).resizable().frame(width: 560, height: 315)
+                                .opacity(opacity(at: tick.date)).background(.black)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                        }
+                        .task(id: playback) {
+                            guard playback != nil else { return }
+                            do {
+                                try await Task.sleep(for: .seconds(item.seconds))
+                                playback = nil
+                            } catch { return }
+                        }
                     } else { Text("Please shorten the title").frame(height: 315) }
                     TextField("Enter title", text: $item.title, axis: .vertical)
                         .lineLimit(1...4).textFieldStyle(.roundedBorder).font(.title3)
@@ -399,7 +461,7 @@ struct CardForm: View {
                     result.style = style
                     result.subtitleStyle = subtitleStyle
                     save(result)
-                }.buttonStyle(.borderedProminent).disabled(empty || image == nil)
+                }.buttonStyle(.borderedProminent).disabled(empty || image == nil || !item.validTiming)
             }
         }.frame(width: 590, height: min(680, (NSScreen.main?.visibleFrame.height ?? 800) - 130)).padding(20)
     }

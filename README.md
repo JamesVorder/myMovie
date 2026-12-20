@@ -46,3 +46,8 @@ The last working timeline also restores as an untitled copy on startup. Named pr
 files change only when you explicitly save them.
 
 Double-click a title card or click its pencil button to edit it in place.
+
+Set total card duration from 0.5 to 120 seconds in tenths of a second.
+Fade in from black and fade out to black are independent (0.1–10 seconds each).
+Both count toward the total. Leave at least 0.1 seconds fully visible.
+Preview timing plays the card alone. Adjacent clips and audio remain unchanged.
