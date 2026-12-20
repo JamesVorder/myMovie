@@ -1,13 +1,54 @@
 import SwiftUI
 import AVFoundation
 
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var exportTask: Task<Void, Never>?
+    var session: AVAssetExportSession?
+    private var quitAfterCleanup = false
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard exportTask != nil else { return .terminateNow }
+        if quitAfterCleanup { return .terminateCancel }
+        let alert = NSAlert()
+        alert.messageText = "Quit while exporting?"
+        alert.informativeText = "Quitting will cancel this export and remove the unfinished movie. Your project and source clips will stay intact."
+        alert.addButton(withTitle: "Keep Exporting")
+        alert.addButton(withTitle: "Cancel Export and Quit").hasDestructiveAction = true
+        let choice = alert.runModal()
+        guard exportTask != nil else { return .terminateNow }
+        if choice == .alertSecondButtonReturn {
+            quitAfterCleanup = true
+            cancelExport()
+        }
+        return .terminateCancel
+    }
+
+    func cancelExport() {
+        exportTask?.cancel()
+        session?.cancelExport()
+    }
+
+    func finished(cleanupError: Error?) {
+        exportTask = nil
+        session = nil
+        let quit = quitAfterCleanup
+        quitAfterCleanup = false
+        if let cleanupError {
+            NSAlert(error: cleanupError).runModal()
+        }
+        if quit { NSApp.terminate(nil) }
+    }
+}
+
 @main struct MyMovie: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     var body: some Scene {
-        Window("myMovie", id: "editor") { Editor() }
+        Window("myMovie", id: "editor") { Editor(delegate: delegate) }
     }
 }
 
 struct Editor: View {
+    let delegate: AppDelegate
     @State private var items = [Item]()
     @State private var selection: UUID?
     @State private var draft: Item?
@@ -15,7 +56,6 @@ struct Editor: View {
     @State private var fps: Int32 = 30
     @State private var message = "Reading recording dates…"
     @State private var busy = false
-    @State private var job: AVAssetExportSession?
     @State private var progress = 0.0
     @State private var projectURL: URL?
     @State private var saved: Project?
@@ -104,7 +144,7 @@ struct Editor: View {
                 Spacer()
                 if busy {
                     ProgressView(value: progress).frame(width: 140)
-                    Button("Cancel") { job?.cancelExport() }.disabled(job == nil)
+                    Button("Cancel") { delegate.cancelExport() }
                 } else {
                     Picker("1080p", selection: $fps) {
                         Text("30 fps").tag(Int32(30))
@@ -256,14 +296,20 @@ struct Editor: View {
         busy = true
         message = "Preparing movie…"
         progress = 0
-        Task { @MainActor in
+        delegate.exportTask = Task { @MainActor in
             let fm = FileManager.default
             let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            defer { try? fm.removeItem(at: dir); busy = false; job = nil }
+            let staged = url.deletingLastPathComponent().appendingPathComponent(".myMovie-\(UUID().uuidString).mov")
+            defer {
+                busy = false
+                let failure = cleanupExport(staged: staged, temporaryDirectory: dir)
+                delegate.finished(cleanupError: failure)
+            }
             do {
                 try fm.createDirectory(at: dir, withIntermediateDirectories: false)
-                let session = try await prepare(items, fps: fps, output: url, temp: dir)
-                job = session
+                let session = try await prepare(items, fps: fps, output: staged, temp: dir)
+                try Task.checkCancellation()
+                delegate.session = session
                 message = "Exporting…"
                 let monitor = Task { @MainActor in
                     while !Task.isCancelled {
@@ -274,7 +320,10 @@ struct Editor: View {
                 }
                 await session.export()
                 monitor.cancel()
+                try Task.checkCancellation()
                 if session.status == .completed {
+                    try publishMovie(staged, to: url, expected: session.asset.duration,
+                                     needsAudio: !session.asset.tracks(withMediaType: .audio).isEmpty)
                     message = "Saved \(url.lastPathComponent)"
                     if let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
                         message += " · " + ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
@@ -282,7 +331,8 @@ struct Editor: View {
                     NSWorkspace.shared.activateFileViewerSelecting([url])
                 } else if session.status == .cancelled { message = "Cancelled" }
                 else { throw session.error ?? Problem("Export failed") }
-            } catch { message = error.localizedDescription }
+            } catch is CancellationError { message = "Cancelled" }
+            catch { message = error.localizedDescription }
         }
     }
 }

@@ -93,6 +93,32 @@ import AVFoundation
                 } else { precondition(pixels.max()! < 90) }
             }
         }
-        print("Export passed")
+        let destination = dir.appendingPathComponent("final.mov")
+        let incomplete = dir.appendingPathComponent("broken.mov")
+        try Data("incomplete".utf8).write(to: incomplete)
+        do {
+            try publishMovie(incomplete, to: destination, expected: job.asset.duration, needsAudio: true)
+            fatalError("Accepted incomplete movie")
+        } catch is Problem {}
+        precondition(!FileManager.default.fileExists(atPath: destination.path))
+        try publishMovie(out, to: destination, expected: job.asset.duration, needsAudio: true)
+        precondition(AVURLAsset(url: destination).isPlayable)
+        let scratch = dir.appendingPathComponent("scratch")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
+        let partial = dir.appendingPathComponent(".partial.mov")
+        let cancelled = try await prepare([all[0]], fps: 30, output: partial, temp: scratch)
+        let running = Task { await cancelled.export() }
+        for _ in 0..<100 {
+            if cancelled.progress > 0 { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        cancelled.cancelExport()
+        await running.value
+        precondition(cancelled.status == .cancelled)
+        precondition(cleanupExport(staged: partial, temporaryDirectory: scratch) == nil)
+        precondition(!FileManager.default.fileExists(atPath: partial.path))
+        precondition(!FileManager.default.fileExists(atPath: scratch.path))
+        precondition(FileManager.default.fileExists(atPath: destination.path))
+        print("Export and cancellation passed")
     }
 }

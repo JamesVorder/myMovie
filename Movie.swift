@@ -54,6 +54,7 @@ func card(_ item: Item, at url: URL) async throws {
     }
     try draw(item, into: pixel)
     for frame in 0..<Int((item.seconds * 30).rounded()) {
+        try Task.checkCancellation()
         while !input.isReadyForMoreMediaData {
             guard writer.status == .writing else { throw writer.error ?? Problem("Card failed") }
             try await Task.sleep(nanoseconds: 5_000_000)
@@ -84,6 +85,7 @@ func prepare(_ items: [Item], fps: Int32, output: URL, temp: URL) async throws -
     var instructions = [AVMutableVideoCompositionInstruction]()
     var cursor = CMTime.zero
     for item in items {
+        try Task.checkCancellation()
         let url = item.url ?? temp.appendingPathComponent("\(item.id).mov")
         if item.url == nil { try await card(item, at: url) }
         let asset = AVURLAsset(url: url)
@@ -135,4 +137,24 @@ func prepare(_ items: [Item], fps: Int32, output: URL, temp: URL) async throws -
     session.outputURL = output
     session.outputFileType = .mov
     return session
+}
+
+// Keep incomplete containers out of the destination until QuickTime can read them.
+func publishMovie(_ staged: URL, to destination: URL, expected: CMTime, needsAudio: Bool) throws {
+    let asset = AVURLAsset(url: staged)
+    guard asset.isPlayable, !asset.tracks(withMediaType: .video).isEmpty,
+          !needsAudio || !asset.tracks(withMediaType: .audio).isEmpty,
+          abs(asset.duration.seconds - expected.seconds) < 0.2 else {
+        throw Problem("The exported movie failed playback or duration checks. Please export again.")
+    }
+    try FileManager.default.moveItem(at: staged, to: destination)
+}
+
+func cleanupExport(staged: URL, temporaryDirectory: URL) -> Error? {
+    var failure: Error?
+    for file in [staged, temporaryDirectory] where FileManager.default.fileExists(atPath: file.path) {
+        do { try FileManager.default.removeItem(at: file) }
+        catch { failure = error }
+    }
+    return failure
 }

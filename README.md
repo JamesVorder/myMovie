@@ -56,3 +56,8 @@ The movie summary includes missing clips and counts fades within card duration.
 File size uses 10.8 Mbps at 30 fps or 16.2 Mbps at 60 fps, measured from five
 seconds each of the first, middle and last camera clips. Static cards and different
 footage can change compression. The completed export shows its actual size.
+
+Export writes a hidden temporary movie beside the destination and checks playback,
+duration and expected tracks before publishing it. During export, Quit offers
+Keep Exporting or Cancel Export and Quit. Cancellation removes the temporary
+movie and generated cards. Forced termination can bypass cleanup.
