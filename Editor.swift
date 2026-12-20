@@ -165,25 +165,31 @@ struct CardForm: View {
     @Environment(\.dismiss) var dismiss
     @State var item: Item
     @State private var style: Style
+    @State private var subtitleStyle: Style
+    @State private var editingSubtitle = false
+    @FocusState private var focusedSubtitle: Bool?
     let save: (Item) -> Void
 
     init(item: Item, save: @escaping (Item) -> Void) {
         _item = State(initialValue: item)
-        _style = State(initialValue: item.style ?? Style())
+        let initial = item.style ?? Style()
+        _style = State(initialValue: initial)
+        _subtitleStyle = State(initialValue: item.subtitleStyle ?? initial.defaultSubtitle)
         self.save = save
     }
 
-    func color(_ key: WritableKeyPath<Style, Int>) -> Binding<Color> {
-        Binding(get: { Color(nsColor: rgb(style[keyPath: key])) }, set: { value in
+    func color(_ target: Binding<Style>, _ key: WritableKeyPath<Style, Int>) -> Binding<Color> {
+        Binding(get: { Color(nsColor: rgb(target.wrappedValue[keyPath: key])) }, set: { value in
             guard let c = NSColor(value).usingColorSpace(.sRGB) else { return }
             func byte(_ v: CGFloat) -> Int { Int((255 * min(1, max(0, v))).rounded()) }
-            style[keyPath: key] = byte(c.redComponent) << 16 | byte(c.greenComponent) << 8 | byte(c.blueComponent)
+            target.wrappedValue[keyPath: key] = byte(c.redComponent) << 16 | byte(c.greenComponent) << 8 | byte(c.blueComponent)
         })
     }
 
     private func preview(empty: Bool) -> CGImage? {
         var copy = item
         copy.style = style
+        copy.subtitleStyle = subtitleStyle
         if empty { copy.title = "Your title" }
         return try? renderCard(copy)
     }
@@ -191,6 +197,7 @@ struct CardForm: View {
     var body: some View {
         let empty = item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let image = preview(empty: empty)
+        let active = editingSubtitle ? $subtitleStyle : $style
         VStack(spacing: 16) {
             HStack {
                 Text("Title card").font(.title2.bold())
@@ -205,14 +212,35 @@ struct CardForm: View {
                     } else { Text("Please shorten the title").frame(height: 315) }
                     TextField("Enter title", text: $item.title, axis: .vertical)
                         .lineLimit(1...4).textFieldStyle(.roundedBorder).font(.title3)
+                        .focused($focusedSubtitle, equals: false)
                     TextField("Subtitle (optional)", text: Binding(
                         get: { item.subtitle ?? "" },
                         set: { item.subtitle = $0.isEmpty ? nil : $0 }), axis: .vertical)
                         .lineLimit(1...3).textFieldStyle(.roundedBorder)
+                        .focused($focusedSubtitle, equals: true)
+                    Picker("Format", selection: $editingSubtitle) {
+                        Text("Title").tag(false)
+                        Text("Subtitle").tag(true)
+                    }.pickerStyle(.segmented)
+                        .onChange(of: focusedSubtitle) { _, field in
+                            if let field { editingSubtitle = field }
+                        }
+                        .onChange(of: editingSubtitle) { _, selected in
+                            if focusedSubtitle != selected { focusedSubtitle = nil }
+                        }
                     HStack {
                         ForEach(Style.presets.indices, id: \.self) { i in
                             let preset = Style.presets[i]
-                            Button { style = preset.1 } label: {
+                            Button {
+                                if editingSubtitle {
+                                    subtitleStyle = preset.1.defaultSubtitle
+                                    subtitleStyle.font = preset.1.font
+                                    subtitleStyle.effect = preset.1.effect
+                                    subtitleStyle.accent = preset.1.accent
+                                } else {
+                                    style = preset.1
+                                }
+                            } label: {
                                 Text(preset.0).font(.custom(preset.1.font, size: 15))
                                     .foregroundStyle(Color(nsColor: rgb(preset.1.ink)))
                                     .frame(maxWidth: .infinity, minHeight: 38)
@@ -221,30 +249,31 @@ struct CardForm: View {
                         }
                     }
                     HStack {
-                        FontBrowser(font: $style.font).frame(width: 260)
-                        Slider(value: $style.points, in: 32...280, step: 2) { Text("Size") }
-                        Text("\(Int(style.points))").monospacedDigit()
+                        FontBrowser(font: active.font).frame(width: 260)
+                        Slider(value: active.points, in: 24...280, step: 2) { Text("Size") }
+                        Text("\(Int(active.wrappedValue.points))").monospacedDigit()
                     }
-                    Picker("Effect", selection: $style.effect) {
+                    Picker("Effect", selection: active.effect) {
                         ForEach(Effect.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented)
                     HStack {
-                        ColorPicker("Text", selection: color(\.ink), supportsOpacity: false)
-                        ColorPicker("Effect", selection: color(\.accent), supportsOpacity: false).disabled(style.effect == .plain)
+                        ColorPicker("Text", selection: color(active, \.ink), supportsOpacity: false)
+                        ColorPicker("Effect", selection: color(active, \.accent), supportsOpacity: false).disabled(active.wrappedValue.effect == .plain)
                         Spacer()
-                        ColorPicker("Background", selection: color(\.background), supportsOpacity: false)
+                        ColorPicker("Background", selection: color($style, \.background), supportsOpacity: false)
                         Toggle("Gradient", isOn: $style.gradient)
-                        ColorPicker("End", selection: color(\.end), supportsOpacity: false).disabled(!style.gradient)
+                        ColorPicker("End", selection: color($style, \.end), supportsOpacity: false).disabled(!style.gradient)
                     }
                 }.padding(4)
             }
             HStack {
-                Text("Long titles shrink to fit.").foregroundStyle(.secondary)
+                Text("Both lines shrink to fit.").foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save") {
                     var result = item
                     result.style = style
+                    result.subtitleStyle = subtitleStyle
                     save(result)
                 }.buttonStyle(.borderedProminent).disabled(empty || image == nil)
             }

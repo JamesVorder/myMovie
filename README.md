@@ -21,8 +21,13 @@ Presets replace styling while keeping the words and duration. Choose a font and 
 then pick text, effect and background colors. Gradient adds a second background color.
 Long titles automatically shrink to fit. Save applies the preview to this card only.
 
-Add an optional subtitle beneath the title. It uses the text color and a smaller
+Add an optional subtitle beneath the title. It defaults to the text color and a smaller
 system font. Open the font selector to browse names in their own typefaces.
 Search by name and select any combination of tags. A font must match every
 selected tag. Clear resets both search and filters. Tags use macOS font traits
 and family-name hints, with Other for unclassified faces.
+
+Select Title or Subtitle under Format, or focus the corresponding text field.
+Each line has its own font, size, text color, effect, and effect color.
+Subtitle presets leave the title and card background alone. The background
+and gradient apply to the whole card. Save before restarting the app.
