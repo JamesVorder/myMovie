@@ -34,8 +34,16 @@ import AVFoundation
         var first = all.first!, last = all.last!
         first.seconds = 1
         last.seconds = 1
-        let cardItem = Item(title: "Summer 2026", seconds: 2, style: Style.presets[3].1,
-                            subtitle: "July in Colorado", subtitleStyle: detail)
+        let cardItem = Item(title: "Summer 2026", seconds: 2.4, style: Style.presets[3].1,
+                            subtitle: "July in Colorado", subtitleStyle: detail, fadeIn: 0.5, fadeOut: 0.7)
+        var timing = cardItem
+        timing.seconds = 1
+        precondition(!timing.validTiming)
+        timing.fadeIn = nil
+        precondition(timing.validTiming)
+        timing.fadeIn = 0.5
+        timing.fadeOut = nil
+        precondition(timing.validTiming)
         let file = dir.appendingPathComponent("demo.mymovie.json")
         let original = Project(items: [last, cardItem, first], fps: 30)
         try original.save(to: file)
@@ -58,21 +66,24 @@ import AVFoundation
         await job.export()
         guard job.status == .completed else { throw job.error ?? Problem("Export failed") }
         let a = AVURLAsset(url: out)
-        precondition(abs(a.duration.seconds - 4) < 0.1 && !a.tracks(withMediaType: .audio).isEmpty)
+        precondition(abs(a.duration.seconds - 4.4) < 0.04 && !a.tracks(withMediaType: .audio).isEmpty)
         let generator = AVAssetImageGenerator(asset: a)
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
-        for frame in [15,60,105] {
+        for frame in [15,32,60,100,117] {
             let image = try generator.copyCGImage(at: CMTime(value: Int64(frame), timescale: 30), actualTime: nil)
             precondition(image.width == 1920 && image.height == 1080)
-            if frame == 60 {
+            if [32,60,100].contains(frame) {
                 var pixels = [UInt8](repeating: 0, count: 192 * 108)
                 pixels.withUnsafeMutableBytes { p in
                     let c = CGContext(data: p.baseAddress, width: 192, height: 108, bitsPerComponent: 8,
                         bytesPerRow: 192, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
                     c.draw(image, in: CGRect(x: 0, y: 0, width: 192, height: 108))
                 }
-                precondition(pixels.max()! > 180 && pixels.filter { $0 < 40 }.count > 15000)
+                print("Frame", frame, "peak", pixels.max()!)
+                if frame == 60 {
+                    precondition(pixels.max()! > 180 && pixels.filter { $0 < 40 }.count > 15000)
+                } else { precondition(pixels.max()! < 90) }
             }
         }
         print("Export passed")

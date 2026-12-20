@@ -20,7 +20,7 @@ struct Project: Codable, Equatable {
         }
         for item in project.items {
             let valid = item.url.map { $0.isFileURL && item.date != nil && item.seconds > 0 && item.seconds < 1e9 }
-                ?? (1...30).contains(item.seconds)
+                ?? item.validTiming
             guard valid, [item.style, item.subtitleStyle].compactMap({ $0 }).allSatisfy({ (24...280).contains($0.points) }) else {
                 throw Problem("Invalid timeline entry: \(item.title)")
             }

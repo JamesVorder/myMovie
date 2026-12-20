@@ -13,6 +13,14 @@ struct Item: Identifiable, Codable, Equatable {
     var style: Style?
     var subtitle: String?
     var subtitleStyle: Style?
+    var fadeIn: Double?
+    var fadeOut: Double?
+
+    var hold: Double { seconds - (fadeIn ?? 0) - (fadeOut ?? 0) }
+    var validTiming: Bool {
+        (0.5...120).contains(seconds) && hold >= 0.09999 &&
+            [fadeIn, fadeOut].compactMap { $0 }.allSatisfy { (0.1...10).contains($0) }
+    }
 }
 
 struct Problem: LocalizedError {
@@ -45,7 +53,7 @@ func card(_ item: Item, at url: URL) async throws {
         throw Problem("Cannot allocate card frame")
     }
     try draw(item, into: pixel)
-    for frame in 0..<Int(item.seconds * 30) {
+    for frame in 0..<Int((item.seconds * 30).rounded()) {
         while !input.isReadyForMoreMediaData {
             guard writer.status == .writing else { throw writer.error ?? Problem("Card failed") }
             try await Task.sleep(nanoseconds: 5_000_000)
@@ -95,6 +103,19 @@ func prepare(_ items: [Item], fps: Int32, output: URL, temp: URL) async throws -
         layer.setTransform(transform, at: cursor)
         let instruction = AVMutableVideoCompositionInstruction()
         instruction.timeRange = CMTimeRange(start: cursor, duration: range.duration)
+        if item.url == nil {
+            instruction.backgroundColor = CGColor.black
+            if let seconds = item.fadeIn {
+                let duration = CMTime(seconds: seconds, preferredTimescale: 600)
+                layer.setOpacityRamp(fromStartOpacity: 0, toEndOpacity: 1,
+                                     timeRange: CMTimeRange(start: cursor, duration: duration))
+            }
+            if let seconds = item.fadeOut {
+                let duration = CMTime(seconds: seconds, preferredTimescale: 600)
+                layer.setOpacityRamp(fromStartOpacity: 1, toEndOpacity: 0,
+                                     timeRange: CMTimeRange(start: cursor + range.duration - duration, duration: duration))
+            }
+        }
         instruction.layerInstructions = [layer]
         instructions.append(instruction)
         if let sound = asset.tracks(withMediaType: .audio).first {
