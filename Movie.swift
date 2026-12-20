@@ -11,6 +11,7 @@ struct Item: Identifiable, Codable {
     var url: URL?
     var date: Date?
     var style: Style?
+    var subtitle: String?
 }
 
 struct Problem: LocalizedError {

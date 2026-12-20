@@ -206,6 +206,10 @@ struct CardForm: View {
                     } else { Text("Please shorten the title").frame(height: 315) }
                     TextField("Enter title", text: $item.title, axis: .vertical)
                         .lineLimit(1...4).textFieldStyle(.roundedBorder).font(.title3)
+                    TextField("Subtitle (optional)", text: Binding(
+                        get: { item.subtitle ?? "" },
+                        set: { item.subtitle = $0.isEmpty ? nil : $0 }), axis: .vertical)
+                        .lineLimit(1...3).textFieldStyle(.roundedBorder)
                     HStack {
                         ForEach(Style.presets.indices, id: \.self) { i in
                             let preset = Style.presets[i]

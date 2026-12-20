@@ -49,14 +49,28 @@ func renderCard(_ item: Item) throws -> CGImage {
     let paragraph = NSMutableParagraphStyle()
     paragraph.alignment = .center
     let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+    let subtitle = (item.subtitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines) as NSString
     for p in stride(from: s.points, through: 24, by: -2) {
         let font = NSFont(name: s.font, size: p) ?? NSFont.systemFont(ofSize: p, weight: .semibold)
         var attributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraph,
             .foregroundColor: rgb(s.ink)]
         let text = item.title as NSString
         let bounds = text.boundingRect(with: CGSize(width: 1600, height: 10000), options: options, attributes: attributes)
-        guard bounds.height < 840, bounds.width <= 1601 else { continue }
-        let rect = CGRect(x: 160, y: 540 - ceil(bounds.height)/2, width: 1600, height: ceil(bounds.height))
+        let subAttributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: max(24, min(84, p * 0.48)), weight: .medium),
+            .paragraphStyle: paragraph, .foregroundColor: rgb(s.ink)]
+        let sub = subtitle.boundingRect(with: CGSize(width: 1600, height: 10000),
+                                        options: options, attributes: subAttributes)
+        let gap = subtitle.length == 0 ? 0 : max(24, p * 0.22)
+        let subHeight = subtitle.length == 0 ? 0 : ceil(sub.height)
+        let height = ceil(bounds.height) + gap + subHeight
+        guard height < 840, bounds.width <= 1601, sub.width <= 1601 else { continue }
+        let bottom = 540 - height / 2
+        if subHeight > 0 {
+            subtitle.draw(with: CGRect(x: 160, y: bottom, width: 1600, height: subHeight),
+                          options: options, attributes: subAttributes)
+        }
+        let rect = CGRect(x: 160, y: bottom + subHeight + gap, width: 1600, height: ceil(bounds.height))
         switch s.effect {
         case .retro:
             var back = attributes

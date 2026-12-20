@@ -4,11 +4,11 @@ import AVFoundation
         let legacy = try JSONDecoder().decode(Item.self, from: Data("""
         {"id":"00000000-0000-0000-0000-000000000000","title":"Old","seconds":4}
         """.utf8))
-        precondition(legacy.style == nil)
+        precondition(legacy.style == nil && legacy.subtitle == nil)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         for (name, style) in Style.presets {
-            let original = Item(title: "Summer 2026", seconds: 4, style: style)
+            let original = Item(title: "Summer 2026", seconds: 4, style: style, subtitle: "July in Colorado")
             let data = try encoder.encode(original)
             let restored = try JSONDecoder().decode(Item.self, from: data)
             let roundTrip = try encoder.encode(restored)
@@ -27,7 +27,7 @@ import AVFoundation
         var first = all.first!, last = all.last!
         first.seconds = 1
         last.seconds = 1
-        let job = try await prepare([last, Item(title: "Summer 2026", seconds: 2, style: Style.presets[3].1), first],
+        let job = try await prepare([last, Item(title: "Summer 2026", seconds: 2, style: Style.presets[3].1, subtitle: "July in Colorado"), first],
                                     fps: 30, output: out, temp: dir)
         await job.export()
         guard job.status == .completed else { throw job.error ?? Problem("Export failed") }
