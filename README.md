@@ -31,3 +31,16 @@ Select Title or Subtitle under Format, or focus the corresponding text field.
 Each line has its own font, size, text color, effect, and effect color.
 Subtitle presets leave the title and card background alone. The background
 and gradient apply to the whole card. Save before restarting the app.
+
+## Project files
+
+Add clips (Command-I) inserts selected videos after the selected row or at the end.
+Remove clip only changes the timeline. Different frame sizes fit the 1080p frame
+without cropping. Clips without embedded dates use file creation time when available.
+
+Save (Command-S) or Save As (Shift-Command-S) writes a small .mymovie.json file
+containing the ordered timeline, absolute video paths, dates, durations, frame rate
+and styled title cards. Keep the source files alongside your workflow. Open project
+(Command-O) restores the file. Select a missing clip and choose Replace to reconnect it.
+The last working timeline also restores as an untitled copy on startup. Named project
+files change only when you explicitly save them.

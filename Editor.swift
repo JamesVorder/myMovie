@@ -17,10 +17,24 @@ struct Editor: View {
     @State private var busy = false
     @State private var job: AVAssetExportSession?
     @State private var progress = 0.0
+    @State private var projectURL: URL?
+    @State private var saved: Project?
+    @State private var ready = false
+    @State private var missing = Set<UUID>()
+    var project: Project { Project(items: items, fps: fps) }
     var index: Int? { items.firstIndex { $0.id == selection } }
 
     var body: some View {
         VStack(spacing: 14) {
+            HStack {
+                Button("Open project…", action: openProject).keyboardShortcut("o")
+                Button("Save") { saveProject(false) }.keyboardShortcut("s")
+                Button("Save As…") { saveProject(true) }.keyboardShortcut("s", modifiers: [.command, .shift])
+                Text((projectURL?.lastPathComponent ?? "Untitled") + (saved == project ? "" : " •"))
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button("Add clips…") { chooseClips() }.keyboardShortcut("i")
+            }.disabled(!ready || busy)
             HStack {
                 Text("Timeline").font(.title.bold())
                 Text("\(items.count) items · \(Int(items.reduce(0) { $0 + $1.seconds }) / 60) min")
@@ -38,13 +52,14 @@ struct Editor: View {
                     }
                     Button("At end") { add(items.count) }
                 }.fixedSize()
-            }.disabled(busy || items.isEmpty)
+            }.disabled(busy || !ready)
             List(selection: $selection) {
                 ForEach(items) { item in
                     HStack {
                         Image(systemName: item.url == nil ? "textformat" : "film")
                             .foregroundStyle(item.url == nil ? Color.orange : Color.secondary)
-                        Text(item.title).lineLimit(1)
+                        if missing.contains(item.id) { Text("Missing").foregroundStyle(.red) }
+                        Text(item.title).lineLimit(1).help(item.url?.path ?? item.title)
                         Spacer()
                         if let date = item.date { Text(date.formatted()).foregroundStyle(.secondary) }
                         Text(String(format: "%.1f s", item.seconds)).monospacedDigit().frame(width: 80, alignment: .trailing)
@@ -58,7 +73,13 @@ struct Editor: View {
                     Button("↑") { items.swapAt(i, i-1) }.disabled(i == 0)
                     Button("↓") { items.swapAt(i, i+1) }.disabled(i+1 == items.count)
                     if let url = items[i].url {
-                        Button("Open clip") { NSWorkspace.shared.open(url) }
+                        if missing.contains(items[i].id) {
+                            Button("Replace…") { chooseClips(replacing: i) }
+                        } else {
+                            Button("Open clip") { NSWorkspace.shared.open(url) }
+                        }
+                        Button("Remove clip") { selection = nil; items.remove(at: i) }
+                            .help("Remove from this timeline only")
                     } else {
                         Button("Edit title") { position = i; draft = items[i] }
                         Button("Remove title") { selection = nil; items.remove(at: i) }
@@ -77,25 +98,36 @@ struct Editor: View {
                         Text("30 fps").tag(Int32(30))
                         Text("60 fps").tag(Int32(60))
                     }.fixedSize()
-                    Button("Export movie…", action: exportMovie).buttonStyle(.borderedProminent).disabled(items.isEmpty)
+                    Button("Export movie…", action: exportMovie).buttonStyle(.borderedProminent).disabled(items.isEmpty || !missing.isEmpty)
                 }
             }
         }
         .padding(20).frame(minWidth: 740, minHeight: 520)
         .task {
-            guard items.isEmpty else { return }
+            guard !ready else { return }
+            let defaults = UserDefaults.standard
             do {
-                let source = try await Task.detached { try clips() }.value
-                if let data = UserDefaults.standard.data(forKey: "timeline"),
-                   let saved = try? JSONDecoder().decode([Item].self, from: data),
-                   Set(saved.compactMap(\.url)) == Set(source.compactMap(\.url)) {
-                    items = saved
-                } else { items = source }
-                message = "Timeline saves automatically"
+                if let data = defaults.data(forKey: "workspace") {
+                    let restored = try Project.read(data)
+                    items = restored.items
+                    fps = restored.fps
+                } else if let data = defaults.data(forKey: "timeline") {
+                    items = try JSONDecoder().decode([Item].self, from: data)
+                } else {
+                    items = try await Task.detached { try clips() }.value
+                }
+                message = "Save a project to keep a named copy"
             } catch { message = error.localizedDescription }
+            ready = true
+            refreshMissing()
         }
-        .onChange(of: try? JSONEncoder().encode(items)) { data in
-            if !items.isEmpty { UserDefaults.standard.set(data, forKey: "timeline") }
+        .onChange(of: project) { _, value in
+            guard ready else { return }
+            UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: "workspace")
+            refreshMissing()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshMissing()
         }
         .sheet(item: $draft) { item in
             CardForm(item: item) { edited in
@@ -105,6 +137,78 @@ struct Editor: View {
                 draft = nil
             }
         }
+    }
+
+    func refreshMissing() {
+        missing = Set(items.filter { item in
+            guard let url = item.url else { return false }
+            return !FileManager.default.isReadableFile(atPath: url.path)
+        }.map(\.id))
+    }
+
+    func chooseClips(replacing index: Int? = nil) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.quickTimeMovie, .mpeg4Movie, .movie]
+        panel.allowsMultipleSelection = index == nil
+        panel.directoryURL = folder
+        guard panel.runModal() == .OK else { return }
+        do {
+            let new = try panel.urls.map(importClip)
+            guard let first = new.first else { return }
+            if let index { items[index] = first }
+            else { items.insert(contentsOf: new, at: self.index.map { $0 + 1 } ?? items.count) }
+            selection = first.id
+            message = index == nil ? "Added \(new.count) clip(s)" : "Replaced clip"
+        } catch { message = error.localizedDescription }
+    }
+
+    @discardableResult
+    func saveProject(_ asCopy: Bool) -> Bool {
+        var destination = projectURL
+        if asCopy || destination == nil {
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.json]
+            panel.nameFieldStringValue = "My Movie.mymovie.json"
+            guard panel.runModal() == .OK else { return false }
+            destination = panel.url
+        }
+        guard let url = destination else { return false }
+        do {
+            try project.save(to: url)
+            saved = project
+            projectURL = url
+            message = "Saved \(url.lastPathComponent)"
+            return true
+        } catch { message = error.localizedDescription; return false }
+    }
+
+    func openProject() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let next = try Project.read(Data(contentsOf: url))
+            if saved != project && next != project {
+                let alert = NSAlert()
+                alert.messageText = "Save the current timeline before opening another project?"
+                alert.addButton(withTitle: "Save")
+                alert.addButton(withTitle: "Cancel")
+                alert.addButton(withTitle: "Discard Changes")
+                switch alert.runModal() {
+                case .alertFirstButtonReturn:
+                    guard saveProject(false), projectURL != url else { return }
+                case .alertThirdButtonReturn: break
+                default: return
+                }
+            }
+            items = next.items
+            fps = next.fps
+            selection = nil
+            saved = next
+            projectURL = url
+            refreshMissing()
+            message = missing.isEmpty ? "Project opened" : "Select missing clips to replace or remove them"
+        } catch { message = error.localizedDescription }
     }
 
     func add(_ at: Int) {

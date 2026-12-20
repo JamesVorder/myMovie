@@ -34,8 +34,27 @@ import AVFoundation
         var first = all.first!, last = all.last!
         first.seconds = 1
         last.seconds = 1
-        let job = try await prepare([last, Item(title: "Summer 2026", seconds: 2, style: Style.presets[3].1, subtitle: "July in Colorado", subtitleStyle: detail), first],
-                                    fps: 30, output: out, temp: dir)
+        let cardItem = Item(title: "Summer 2026", seconds: 2, style: Style.presets[3].1,
+                            subtitle: "July in Colorado", subtitleStyle: detail)
+        let file = dir.appendingPathComponent("demo.mymovie.json")
+        let original = Project(items: [last, cardItem, first], fps: 30)
+        try original.save(to: file)
+        let data = try Data(contentsOf: file)
+        let reopened = try Project.read(data)
+        precondition(reopened == original && data.count < 10000)
+        var changed = reopened
+        changed.items.removeFirst()
+        changed.items.append(try importClip(last.url!))
+        changed.fps = 60
+        try changed.save(to: file)
+        let updated = try Project.read(Data(contentsOf: file))
+        precondition(updated == changed && updated.items.last?.url == last.url)
+        let empty = Project(items: [], fps: 60)
+        try empty.save(to: file)
+        let blank = try Project.read(Data(contentsOf: file))
+        precondition(blank == empty)
+        print("Project round trip passed", data.count, "bytes")
+        let job = try await prepare(reopened.items, fps: reopened.fps, output: out, temp: dir)
         await job.export()
         guard job.status == .completed else { throw job.error ?? Problem("Export failed") }
         let a = AVURLAsset(url: out)
