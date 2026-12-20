@@ -3,11 +3,11 @@ run: build
 
 build:
     mkdir -p myMovie.app/Contents/MacOS
-    swiftc -target arm64-apple-macosx14.0 -swift-version 5 -suppress-warnings Movie.swift Editor.swift -o myMovie.app/Contents/MacOS/myMovie
+    swiftc -target arm64-apple-macosx14.0 -swift-version 5 -suppress-warnings Movie.swift Style.swift Editor.swift -o myMovie.app/Contents/MacOS/myMovie
     cp Info.plist myMovie.app/Contents/
     codesign --force --sign - myMovie.app
 
 test:
     mkdir -p .build
-    swiftc -target arm64-apple-macosx14.0 -swift-version 5 -suppress-warnings Movie.swift Test.swift -o .build/test
+    swiftc -target arm64-apple-macosx14.0 -swift-version 5 -suppress-warnings Movie.swift Style.swift Test.swift -o .build/test
     .build/test

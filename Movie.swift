@@ -10,6 +10,7 @@ struct Item: Identifiable, Codable {
     var seconds: Double
     var url: URL?
     var date: Date?
+    var style: Style?
 }
 
 struct Problem: LocalizedError {
@@ -47,7 +48,7 @@ func card(_ item: Item, at url: URL) async throws {
           CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == 0, let pixel = buffer else {
         throw Problem("Cannot allocate card frame")
     }
-    try draw(item.title, into: pixel)
+    try draw(item, into: pixel)
     for frame in 0..<Int(item.seconds * 30) {
         while !input.isReadyForMoreMediaData {
             guard writer.status == .writing else { throw writer.error ?? Problem("Card failed") }
@@ -62,32 +63,14 @@ func card(_ item: Item, at url: URL) async throws {
     guard writer.status == .completed else { throw writer.error ?? Problem("Card failed") }
 }
 
-func draw(_ title: String, into pixel: CVPixelBuffer) throws {
+func draw(_ item: Item, into pixel: CVPixelBuffer) throws {
     CVPixelBufferLockBaseAddress(pixel, [])
     defer { CVPixelBufferUnlockBaseAddress(pixel, []) }
     guard let context = CGContext(data: CVPixelBufferGetBaseAddress(pixel), width: 1920, height: 1080,
         bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(pixel),
         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue |
             CGImageAlphaInfo.premultipliedFirst.rawValue) else { throw Problem("Cannot draw title") }
-    context.setFillColor(CGColor.black)
-    context.fill(CGRect(origin: .zero, size: size))
-    NSGraphicsContext.saveGraphicsState()
-    defer { NSGraphicsContext.restoreGraphicsState() }
-    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-    let style = NSMutableParagraphStyle()
-    style.alignment = .center
-    for points in stride(from: 96, through: 24, by: -4) {
-        let text = NSAttributedString(string: title, attributes: [.paragraphStyle: style,
-            .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: CGFloat(points), weight: .semibold)])
-        let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
-        let bounds = text.boundingRect(with: CGSize(width: 1640, height: 10000), options: options)
-        if bounds.height < 850 && bounds.width <= 1641 {
-            text.draw(with: CGRect(x: 140, y: 540 - ceil(bounds.height)/2, width: 1640,
-                                   height: ceil(bounds.height)), options: options)
-            return
-        }
-    }
-    throw Problem("Please shorten the title")
+    context.draw(try renderCard(item), in: CGRect(origin: .zero, size: size))
 }
 
 func prepare(_ items: [Item], fps: Int32, output: URL, temp: URL) async throws -> AVAssetExportSession {
