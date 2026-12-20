@@ -1,0 +1,17 @@
+# myMovie
+
+Run `just` on macOS with Swift and just installed. Allow Desktop access if prompted.
+The app reads 1920×1080 landscape MOV files from
+`~/Desktop/July 25 2025 -July 25 2026 Videos`. The path is set in Movie.swift.
+
+The first launch sorts by embedded recording time. Drag rows or use the arrows.
+Select a row and use Add title to insert a silent black card with centered white text.
+Select a card to edit or remove it. Sorting leaves cards in their current positions.
+The timeline is saved in macOS preferences and restored when the source file list matches.
+
+Export to a new MOV outside the input folder. Keep the app open until Finder reveals
+the result. The movie plays at normal speed with audio at 1080p and 30 or 60 fps.
+The source files remain untouched.
+
+`just test` assembles the full timeline and exports a temporary four-second sample
+with a title between excerpts of the last and first clips. It requires the source folder.

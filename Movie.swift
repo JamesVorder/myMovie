@@ -4,8 +4,8 @@ import AVFoundation
 let folder = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent("Desktop/July 25 2025 -July 25 2026 Videos")
 
-struct Item: Identifiable {
-    let id = UUID()
+struct Item: Identifiable, Codable {
+    var id = UUID()
     var title: String
     var seconds: Double
     var url: URL?
