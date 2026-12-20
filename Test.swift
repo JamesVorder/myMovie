@@ -1,6 +1,22 @@
 import AVFoundation
 @main struct Test {
     static func main() async throws {
+        let legacy = try JSONDecoder().decode(Item.self, from: Data("""
+        {"id":"00000000-0000-0000-0000-000000000000","title":"Old","seconds":4}
+        """.utf8))
+        precondition(legacy.style == nil)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        for (name, style) in Style.presets {
+            let original = Item(title: "Summer 2026", seconds: 4, style: style)
+            let data = try encoder.encode(original)
+            let restored = try JSONDecoder().decode(Item.self, from: data)
+            let roundTrip = try encoder.encode(restored)
+            precondition(roundTrip == data)
+            let image = try renderCard(restored)
+            precondition(image.width == 1920 && image.height == 1080)
+            print(name, "passed")
+        }
         let all = try clips()
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
@@ -11,7 +27,7 @@ import AVFoundation
         var first = all.first!, last = all.last!
         first.seconds = 1
         last.seconds = 1
-        let job = try await prepare([last, Item(title: "Summer 2026", seconds: 2), first],
+        let job = try await prepare([last, Item(title: "Summer 2026", seconds: 2, style: Style.presets[3].1), first],
                                     fps: 30, output: out, temp: dir)
         await job.export()
         guard job.status == .completed else { throw job.error ?? Problem("Export failed") }
@@ -30,7 +46,7 @@ import AVFoundation
                         bytesPerRow: 192, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
                     c.draw(image, in: CGRect(x: 0, y: 0, width: 192, height: 108))
                 }
-                precondition(pixels.max()! > 180 && pixels.filter { $0 < 20 }.count > 18000)
+                precondition(pixels.max()! > 180 && pixels.filter { $0 < 40 }.count > 15000)
             }
         }
         print("Export passed")

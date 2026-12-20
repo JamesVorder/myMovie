@@ -5,7 +5,7 @@ The app reads 1920×1080 landscape MOV files from
 `~/Desktop/July 25 2025 -July 25 2026 Videos`. The path is set in Movie.swift.
 
 The first launch sorts by embedded recording time. Drag rows or use the arrows.
-Select a row and use Add title to insert a silent black card with centered white text.
+Select a row and use Add title to insert a silent card with centered text.
 Select a card to edit or remove it. Sorting leaves cards in their current positions.
 The timeline is saved in macOS preferences and restored when the source file list matches.
 
@@ -15,3 +15,8 @@ The source files remain untouched.
 
 `just test` assembles the full timeline and exports a temporary four-second sample
 with a title between excerpts of the last and first clips. It requires the source folder.
+
+In Add title or Edit title, start with Classic, Postcard, Disco, Neon or Pop.
+Presets replace styling while keeping the words and duration. Choose a font and size,
+then pick text, effect and background colors. Gradient adds a second background color.
+Long titles automatically shrink to fit. Save applies the preview to this card only.

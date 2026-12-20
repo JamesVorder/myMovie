@@ -182,12 +182,16 @@ struct CardForm: View {
         })
     }
 
+    private func preview(empty: Bool) -> CGImage? {
+        var copy = item
+        copy.style = style
+        if empty { copy.title = "Your title" }
+        return try? renderCard(copy)
+    }
+
     var body: some View {
         let empty = item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        var preview = item
-        let _ = preview.style = style
-        let _ = preview.title = empty ? "Your title" : item.title
-        let image = try? renderCard(preview)
+        let image = preview(empty: empty)
         VStack(spacing: 16) {
             HStack {
                 Text("Title card").font(.title2.bold())
